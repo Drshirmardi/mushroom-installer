@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path, PurePosixPath
+import platform
 import re
 import shutil
 import subprocess
@@ -20,6 +21,7 @@ STATE = Path('/etc/mushroom')
 LAUNCHER = Path('/usr/local/sbin/mushroom')
 LIMIT = 8 * 1024 * 1024
 REQUIRED = {'installation/manager.py', 'installation/updater.py', 'installation/install.sh'}
+UBUNTU_SUITES = {'24.04': 'noble', '26.04': 'resolute'}
 
 
 class UpdateError(Exception):
@@ -29,6 +31,14 @@ class UpdateError(Exception):
 def require(condition, message):
     if not condition:
         raise UpdateError(message)
+
+
+def ubuntu_suite():
+    release = platform.freedesktop_os_release()
+    suite = UBUNTU_SUITES.get(release.get('VERSION_ID'))
+    require(release.get('ID') == 'ubuntu' and suite is not None and release.get('VERSION_CODENAME') == suite,
+            'Only Ubuntu 24.04 (noble) and 26.04 (resolute) LTS are supported.')
+    return suite
 
 
 def stable(value):
@@ -282,7 +292,9 @@ if __name__ == '__main__':
     parser.add_argument('--expected-version')
     args = parser.parse_args()
     try:
-        require(sys.platform == 'linux' and os.geteuid() == 0, 'Run as root on Ubuntu 24.04.')
+        require(sys.platform == 'linux' and os.geteuid() == 0, 'Run as root on Ubuntu 24.04 or 26.04 LTS.')
+        require(os.uname().machine == 'x86_64', 'Current GitHub release images require an x86_64/amd64 host.')
+        ubuntu_suite()
         with operation_lock():
             print(install_archive(args.install_archive, args.expected_version))
     except Exception as error:

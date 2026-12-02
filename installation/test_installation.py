@@ -412,6 +412,70 @@ class InstallationTests(unittest.TestCase):
         self.assertFalse(config['environments']['dev']['backupEnabled'])
         self.assertEqual(config['environments']['dev']['runtime']['SADAD_REDIRECT_PROFILE'], 'PHP_VPG_PURCHASE')
 
+    def test_setup_profiles_create_only_the_selected_host_environments(self):
+        profiles = {'production': ['production'], 'testing': ['dev', 'staging'],
+                    'dev': ['dev'], 'staging': ['staging']}
+        for profile, environments in profiles.items():
+            answers = [profile, 'example.test', '203.0.113.2', '', '', '', 'owner', 'ops@example.test']
+            with self.subTest(profile=profile), patch('builtins.input', side_effect=answers), \
+                    patch.object(manager, 'environment_configuration', return_value={'domains': {}}) as configure:
+                result = manager.new_configuration()
+                self.assertEqual(list(result['environments']), environments)
+                self.assertEqual([call.args[1] for call in configure.call_args_list], environments)
+                self.assertNotIn('productionAutoDeploy', result)
+
+    def test_add_environment_keeps_host_roles_separate_and_resumes_existing_state(self):
+        with patch.object(manager, 'install') as install:
+            for existing, new in (('production', 'dev'), ('staging', 'production')):
+                config = {'environments': {existing: {}}}
+                with self.assertRaisesRegex(manager.InstallationError, 'separate VPSes'):
+                    manager.add_environment(config, new)
+            install.assert_not_called()
+            # A pre-existing mixed host can still resume its own environment.
+            manager.add_environment(self.config, 'production')
+            install.assert_called_once_with(self.config, selected='production')
+
+    def test_handoff_only_reports_credentials_and_ports_for_this_host(self):
+        host_key = 'ssh-ed25519 AAAA fixture\n'
+        for environments, present, absent in (
+            (['production'], ('PRODUCTION_VPS_PORT = 2222', 'PRODUCTION_VPS_USER = mushroom-prod-ci', 'PRODUCTION_OWNER_ID'),
+             ('\nVPS_PORT', '\nVPS_HOST', 'VPS_DEV_CD_ENABLED', '\nVPS_CD_ENABLED', 'RELEASE_APPROVER')),
+            (['dev', 'staging'], ('\nVPS_PORT = 2222', 'VPS_DEV_CD_ENABLED:', '\nVPS_CD_ENABLED:', 'RELEASE_APPROVER'),
+             ('PRODUCTION_', 'mushroom-prod-ci')),
+            (['dev'], ('VPS_DEV_CD_ENABLED:',), ('\nVPS_CD_ENABLED', 'RELEASE_APPROVER', 'PRODUCTION_')),
+            (['staging'], ('\nVPS_CD_ENABLED:',), ('VPS_DEV_CD_ENABLED', 'PRODUCTION_')),
+        ):
+            config = {'environments': dict.fromkeys(environments, {}), 'sshHost': '203.0.113.20',
+                      'sshPort': '2222', 'repository': 'owner/project', 'approver': 'owner'}
+            with self.subTest(environments=environments), patch.object(manager, 'STATE', self.root), \
+                    patch.object(manager, 'production_key_is_managed', return_value=False), \
+                    patch.object(Path, 'read_text', return_value=host_key), redirect_stdout(io.StringIO()) as output:
+                manager.github_handoff(config)
+            for value in present:
+                self.assertIn(value, output.getvalue())
+            for value in absent:
+                self.assertNotIn(value, output.getvalue())
+            self.assertNotRegex(output.getvalue(), r'_ENABLED\s*=')
+
+    def test_restricted_production_install_uses_canonical_command_and_preserves_operator_key(self):
+        authorized = self.root / 'authorized_keys'
+        key = self.root / 'deployment.pub'
+        with patch.object(manager, 'PRODUCTION_CI_AUTHORIZED_KEYS', authorized), \
+                patch.object(manager, 'production_key_is_managed', return_value=False), \
+                patch.object(manager, 'deployment_public_key', return_value=key) as create, \
+                patch.object(manager.shutil, 'which', return_value='/usr/sbin/visudo'), patch.object(manager, 'run') as run:
+            manager.install_production_command()
+            create.assert_called_once_with('mushroom-prod-ci')
+            run.assert_called_once_with(['bash', str(manager.BUNDLE / 'deploy/vps/install-production-command.sh'), str(key)])
+            authorized.write_text('operator-managed\n')
+            run.reset_mock()
+            create.reset_mock()
+            with redirect_stdout(io.StringIO()):
+                manager.install_production_command()
+            run.assert_not_called()
+            create.assert_not_called()
+            self.assertEqual(authorized.read_text(), 'operator-managed\n')
+
     def test_memory_preflight_accepts_nominal_vps_ram_and_retains_lower_boundary(self):
         class PackageStepReached(Exception):
             pass
@@ -652,10 +716,11 @@ class InstallationTests(unittest.TestCase):
             if args[:2] == ['apt-get', '-s']:
                 return 'Inst docker-compose-plugin (fixture)\n'
             return ''
-        with patch.object(manager, 'run', side_effect=command), patch.object(manager.shutil, 'which', return_value='/usr/bin/docker'), \
+        with patch.object(manager, 'ubuntu_suite', return_value='noble'), \
+             patch.object(manager, 'run', side_effect=command), patch.object(manager.shutil, 'which', return_value='/usr/bin/docker'), \
              patch.object(manager.subprocess, 'run', return_value=subprocess.CompletedProcess([], 1)):
             manager.install_packages()
-        self.assertIn(['apt-get', 'install', '-y', '--no-install-recommends', 'docker-compose-plugin'], calls)
+        self.assertIn(['apt-get', 'install', '-y', '--no-remove', '--no-install-recommends', 'docker-compose-plugin'], calls)
         self.assertFalse(any('docker-ce' in args for args in calls))
 
     def test_compose_installation_refuses_to_remove_existing_engine(self):
@@ -667,11 +732,26 @@ class InstallationTests(unittest.TestCase):
             if args[:2] == ['apt-get', '-s']:
                 return 'Remv docker.io\nInst docker-compose-plugin\n'
             return ''
-        with patch.object(manager, 'run', side_effect=command), patch.object(manager.shutil, 'which', return_value='/usr/bin/docker'), \
+        with patch.object(manager, 'ubuntu_suite', return_value='resolute'), \
+             patch.object(manager, 'run', side_effect=command), patch.object(manager.shutil, 'which', return_value='/usr/bin/docker'), \
              patch.object(manager.subprocess, 'run', return_value=subprocess.CompletedProcess([], 1)):
             with self.assertRaisesRegex(manager.InstallationError, 'preserved'):
                 manager.install_packages()
-        self.assertNotIn(['apt-get', 'install', '-y', '--no-install-recommends', 'docker-compose-plugin'], calls)
+        self.assertNotIn(['apt-get', 'install', '-y', '--no-remove', '--no-install-recommends', 'docker-compose-plugin'], calls)
+
+    def test_only_supported_ubuntu_release_and_codename_pairs_select_a_suite(self):
+        for version, suite in (('24.04', 'noble'), ('26.04', 'resolute')):
+            with self.subTest(version=version), patch.object(manager.updater.platform, 'freedesktop_os_release',
+                    return_value={'ID': 'ubuntu', 'VERSION_ID': version, 'VERSION_CODENAME': suite}):
+                self.assertEqual(manager.ubuntu_suite(), suite)
+        for release in (
+            {'ID': 'mint', 'ID_LIKE': 'ubuntu', 'VERSION_ID': '26.04', 'VERSION_CODENAME': 'resolute'},
+            {'ID': 'ubuntu', 'VERSION_ID': '26.04', 'VERSION_CODENAME': 'noble'},
+            {'ID': 'ubuntu', 'VERSION_ID': '25.10', 'VERSION_CODENAME': 'questing'},
+        ):
+            with self.subTest(release=release), patch.object(manager.updater.platform, 'freedesktop_os_release', return_value=release):
+                with self.assertRaises(manager.InstallationError):
+                    manager.ubuntu_suite()
 
     def test_network_allocator_avoids_existing_routes_and_keeps_prior_choices(self):
         def command(args, **kwargs):

@@ -2,16 +2,19 @@
 set -Eeuo pipefail
 [[ $(id -u) == 0 ]] || { echo 'Run with sudo bash.' >&2; exit 1; }
 . /etc/os-release
-[[ $ID == ubuntu && $VERSION_ID == 24.04 && $(uname -m) == x86_64 ]] || {
-  echo 'Supported host: Ubuntu 24.04 LTS on amd64.' >&2; exit 1;
-}
+case "${ID:-}:${VERSION_ID:-}:${VERSION_CODENAME:-}:$(uname -m)" in
+  ubuntu:24.04:noble:x86_64|ubuntu:26.04:resolute:x86_64) ;;
+  *) echo 'Supported hosts: Ubuntu 24.04 and 26.04 LTS on amd64.' >&2; exit 1 ;;
+esac
 version=latest
 run_tool=true
+archive=''
 while [[ $# -gt 0 ]]; do
   case $1 in
     --version) [[ $# -ge 2 ]] || exit 2; version=$2; shift 2 ;;
+    --archive) [[ $# -ge 2 && -n $2 ]] || exit 2; archive=$2; shift 2 ;;
     --no-run) run_tool=false; shift ;;
-    *) echo 'Usage: install.sh [--version v1.0.1] [--no-run]' >&2; exit 2 ;;
+    *) echo 'Usage: install.sh [--version v1.0.1] [--archive /path/mushroom-installer.tar.gz] [--no-run]' >&2; exit 2 ;;
   esac
 done
 [[ $version == latest || $version =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
@@ -21,12 +24,20 @@ if ! command -v python3 >/dev/null || ! command -v curl >/dev/null; then
 fi
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
-base=https://github.com/Drshirmardi/mushroom-installer/releases
-if [[ $version == latest ]]; then base=$base/latest/download; else base=$base/download/$version; fi
-for name in mushroom-installer.tar.gz mushroom-installer.tar.gz.sha256; do
-  curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
-    --connect-timeout 10 --max-time 120 --retry 2 "$base/$name" -o "$scratch/$name"
-done
+if [[ -n $archive ]]; then
+  for file in "$archive" "$archive.sha256"; do
+    [[ -f $file && ! -L $file ]] || { echo 'A regular installer archive and matching checksum are required.' >&2; exit 1; }
+  done
+  cp -- "$archive" "$scratch/mushroom-installer.tar.gz"
+  cp -- "$archive.sha256" "$scratch/mushroom-installer.tar.gz.sha256"
+else
+  base=https://github.com/Drshirmardi/mushroom-installer/releases
+  if [[ $version == latest ]]; then base=$base/latest/download; else base=$base/download/$version; fi
+  for name in mushroom-installer.tar.gz mushroom-installer.tar.gz.sha256; do
+    curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+      --connect-timeout 10 --max-time 120 --retry 2 "$base/$name" -o "$scratch/$name"
+  done
+fi
 # Verify before loading any downloaded Python. Never extract an archive as root with tar.
 python3 - "$scratch" <<'PY'
 import hashlib, pathlib, re, sys, tarfile

@@ -12,6 +12,9 @@ on:
       - 'deploy/**/*.example'
       - 'deploy/**/Dockerfile'
       - 'deploy/**/*.erl'
+      - 'deploy/vps/*.py'
+      - 'deploy/vps/*.sh'
+      - 'compose.production.example.yaml'
       - 'shared-assets.json'
       - '.github/workflows/**'
   workflow_dispatch:

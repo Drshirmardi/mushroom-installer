@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Server preparation and operations. Python standard library only; Ubuntu 24.04."""
+"""Server preparation and operations for Ubuntu 24.04 and 26.04 LTS."""
 import argparse
 import base64
 import configparser
@@ -37,9 +37,14 @@ BUNDLE_FILES = [
     'deploy/vps/OBJECT-STORAGE.md', 'deploy/vps/sadad-callback.caddy.example', 'deploy/sadad-live-runbook.md',
     'deploy/mirotalk/compose.yaml', 'deploy/mirotalk/call.caddy.example',
     'deploy/mirotalk/env.example',
+    'deploy/vps/install-production-command.sh', 'deploy/vps/production-command.py',
+    'deploy/vps/production-ssh-entry.sh', 'deploy/vps/prepare-production-release-backup.sh',
+    'deploy/vps/deploy-release.sh', 'compose.production.example.yaml', 'scripts/release-database.mjs',
 ]
 STATE = Path('/etc/mushroom')
 ENVIRONMENTS = ('dev', 'staging', 'production-sim', 'production')
+PRODUCTION_CI_USER = 'mushroom-prod-ci'
+PRODUCTION_CI_AUTHORIZED_KEYS = Path('/var/lib/mushroom-prod-ci/.ssh/authorized_keys')
 PORTS = {'dev': 3300, 'staging': 3100, 'production-sim': 3200, 'production': 3000}
 SUBNETS = {'dev': 33, 'staging': 31, 'production-sim': 32, 'production': 30}
 SECRET_NAMES = (
@@ -536,10 +541,10 @@ def register_bale_webhook(config, environment):
 
 
 def new_configuration():
-    selected = ask('Install dev / production / both', 'both', lambda v: choice(v, ['dev', 'production', 'both']))
-    environments = ['dev'] if selected == 'dev' else ['staging', 'production']
-    if selected == 'both':
-        environments.insert(0, 'dev')
+    profiles = {'production': ('production',), 'testing': ('dev', 'staging'),
+                'dev': ('dev',), 'staging': ('staging',)}
+    selected = ask('Install production / testing (dev + staging) / dev / staging',
+                   validator=lambda v: choice(v, profiles))
     domain = ask('Main domain', validator=hostname)
     address = ask('Public server IPv4 address (DNS must point here)', validator=lambda v: str(ipaddress.IPv4Address(v)))
     ssh_host = ask('SSH host/IP reachable from GitHub', address,
@@ -553,9 +558,7 @@ def new_configuration():
     config = {'version': 1, 'domain': domain, 'publicIp': address, 'sshHost': ssh_host,
               'sshPort': port, 'repository': repository, 'approver': approver,
               'email': email, 'environments': {}, 'steps': {}}
-    config['productionAutoDeploy'] = (ask('Production updates after successful staging', 'manual',
-                                           lambda v: choice(v, ['manual', 'automatic'])) == 'automatic') if 'production' in environments else False
-    for environment in environments:
+    for environment in profiles[selected]:
         config['environments'][environment] = environment_configuration(domain, environment)
     check_unique_domains(config)
     return config
@@ -712,23 +715,31 @@ secrets:
 
 
 
+def ubuntu_suite():
+    try:
+        return updater.ubuntu_suite()
+    except updater.UpdateError as error:
+        raise InstallationError(str(error)) from None
+
+
 def install_packages():
+    suite = ubuntu_suite()
     engine_absent = shutil.which('docker') is None
     run(['apt-get', 'update'])
     run(['apt-get', 'install', '-y', '--no-install-recommends', 'ca-certificates', 'curl', 'gnupg',
-         'jq', 'rsync', 'openssl', 'openssh-server', 'ufw', 'caddy', 'python3'])
+         'iproute2', 'jq', 'rsync', 'openssl', 'openssh-server', 'ufw', 'caddy', 'python3'])
     if engine_absent:
         require(not any(shutil.which(name) for name in ('dockerd', 'podman')), 'Existing container runtime needs operator review.')
+        architecture = run(['dpkg', '--print-architecture'], capture=True).strip()
+        require(architecture == 'amd64', 'Current GitHub release images require amd64.')
         Path('/etc/apt/keyrings').mkdir(exist_ok=True, mode=0o755)
         run(['curl', '--fail', '--silent', '--show-error', '--location', '--proto', '=https',
              'https://download.docker.com/linux/ubuntu/gpg', '-o', '/etc/apt/keyrings/docker.asc'])
         os.chmod('/etc/apt/keyrings/docker.asc', 0o644)
-        architecture = run(['dpkg', '--print-architecture'], capture=True).strip()
-        require(architecture == 'amd64', 'Current GitHub release images require amd64.')
-        atomic_write('/etc/apt/sources.list.d/docker.sources', 'Types: deb\nURIs: https://download.docker.com/linux/ubuntu\nSuites: noble\nComponents: stable\n' +
+        atomic_write('/etc/apt/sources.list.d/docker.sources', f'Types: deb\nURIs: https://download.docker.com/linux/ubuntu\nSuites: {suite}\nComponents: stable\n' +
                      f'Architectures: {architecture}\nSigned-By: /etc/apt/keyrings/docker.asc\n', 0o644)
         run(['apt-get', 'update'])
-        run(['apt-get', 'install', '-y', 'docker-ce', 'docker-ce-cli', 'containerd.io', 'docker-buildx-plugin', 'docker-compose-plugin'])
+        run(['apt-get', 'install', '-y', '--no-remove', 'docker-ce', 'docker-ce-cli', 'containerd.io', 'docker-buildx-plugin', 'docker-compose-plugin'])
     if subprocess.run(['docker', 'compose', 'version'], capture_output=True).returncode != 0:
         installed = False
         for package in ('docker-compose-plugin', 'docker-compose-v2'):
@@ -736,7 +747,7 @@ def install_packages():
             if re.search(r'Candidate:\s+(?!\(none\))\S+', policy):
                 preview = run(['apt-get', '-s', 'install', package], capture=True, env={**os.environ, 'LC_ALL': 'C'})
                 require(not re.search(r'^Remv ', preview, re.M), 'Compose installation would remove existing packages; current Docker engine preserved.')
-                run(['apt-get', 'install', '-y', '--no-install-recommends', package])
+                run(['apt-get', 'install', '-y', '--no-remove', '--no-install-recommends', package])
                 installed = True
                 break
         require(installed, 'No compatible Compose v2 package available from configured apt repositories; existing engine preserved.')
@@ -776,14 +787,19 @@ def provision_user(name):
     return account.pw_uid, account.pw_gid
 
 
-def ssh_identity(user, owner):
+def deployment_public_key(user):
     directory = STATE / 'github' / user
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
     key = directory / 'id_ed25519'
     if not key.exists() and not key.with_suffix('.pub').exists():
         run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-C', f'mushroom-actions-{user}', '-f', key])
     require(key.with_suffix('.pub').exists(), 'Incomplete deployment key; restore its public half.')
-    public = key.with_suffix('.pub').read_text().strip()
+    return key.with_suffix('.pub')
+
+
+def ssh_identity(user, owner):
+    require(user == 'mushroom-deploy', 'Only Testing may use the general deployment account.')
+    public = deployment_public_key(user).read_text().strip()
     ssh_dir = Path('/home') / user / '.ssh'
     ssh_dir.mkdir(mode=0o700, exist_ok=True)
     require(not ssh_dir.is_symlink(), 'SSH directory cannot be a symlink.')
@@ -794,6 +810,26 @@ def ssh_identity(user, owner):
     os.chmod(ssh_dir, 0o700)
     os.chown(ssh_dir, *owner)
     os.chown(authorized, *owner)
+
+
+def production_key_is_managed():
+    public = STATE / 'github' / PRODUCTION_CI_USER / 'id_ed25519.pub'
+    if not public.is_file() or not PRODUCTION_CI_AUTHORIZED_KEYS.is_file():
+        return False
+    key = public.read_text().strip()
+    return bool(key) and any(line.endswith(' ' + key) for line in PRODUCTION_CI_AUTHORIZED_KEYS.read_text().splitlines())
+
+
+def install_production_command():
+    require(not PRODUCTION_CI_AUTHORIZED_KEYS.is_symlink(), 'Refusing a symlinked Production SSH key file.')
+    if PRODUCTION_CI_AUTHORIZED_KEYS.exists() and not production_key_is_managed():
+        print('Existing operator-managed Production SSH credential preserved. Review the installed command with its owner.')
+        return
+    if shutil.which('visudo') is None:
+        run(['apt-get', 'update'])
+        run(['apt-get', 'install', '-y', '--no-remove', '--no-install-recommends', 'sudo'])
+    key = deployment_public_key(PRODUCTION_CI_USER)
+    run(['bash', str(BUNDLE / 'deploy/vps/install-production-command.sh'), str(key)])
 
 
 def save(config):
@@ -1036,30 +1072,40 @@ def github_handoff(config):
     known_hosts = f'{host} {host_public_key[0]} {host_public_key[1]}\n'
     atomic_write(directory / 'known_hosts', known_hosts)
     lines = [f'Repository: https://github.com/{config["repository"]}/settings/secrets/actions',
-             'Names below are exact. Secret VALUES stay in protected files; do not paste them in chat/logs.', '', 'Repository Secrets:']
-    scopes = [('VPS_', 'mushroom-deploy')] if any(e != 'production' for e in config['environments']) else []
-    if 'production' in config['environments']:
-        scopes.append(('PRODUCTION_VPS_', 'mushroom-prod'))
-    for prefix, user in scopes:
+             'Names below are exact. Secret VALUES stay in protected files; do not paste them in chat/logs.']
+    environments = config['environments']
+    testing = any(name in environments for name in ('dev', 'staging', 'production-sim'))
+    production = 'production' in environments
+    scopes = []
+    if testing:
+        scopes.append(('VPS_', 'mushroom-deploy', 'Testing repository Secrets:'))
+    if production:
+        scopes.append(('PRODUCTION_VPS_', PRODUCTION_CI_USER, 'Production Environment `production` Secrets (protected main, owner approval):'))
+    for prefix, user, heading in scopes:
+        lines += ['', heading]
+        key = directory / user / 'id_ed25519'
+        credential = f'contents of {key}'
+        if prefix == 'PRODUCTION_VPS_' and not (key.is_file() and production_key_is_managed()):
+            credential = 'use the verified operator-managed restricted credential, or finish Production installation'
         lines.extend([f'{prefix}HOST = {config["sshHost"]}', f'{prefix}USER = {user}',
-                      f'{prefix}SSH_PRIVATE_KEY = contents of {directory / user / "id_ed25519"}',
+                      f'{prefix}SSH_PRIVATE_KEY = {credential}',
                       f'{prefix}KNOWN_HOSTS = contents of {directory / "known_hosts"}'])
-    lines.extend(['', 'Repository Variables:', f'VPS_PORT = {config["sshPort"]}', f'PRODUCTION_VPS_PORT = {config["sshPort"]}',
-                  f'VPS_DEV_CD_ENABLED = {str("dev" in config["environments"]).lower()}',
-                  f'VPS_CD_ENABLED = {str("staging" in config["environments"]).lower()}',
-                  f'PRODUCTION_CD_ENABLED = {str("production" in config["environments"]).lower()}',
-                  f'PRODUCTION_AUTO_DEPLOY = {str(config.get("productionAutoDeploy", False)).lower()}',
-                  f'RELEASE_APPROVER = {config["approver"]}', 'GHCR_ATTESTATIONS_ENABLED = false', '',
-                  'Only enable CD flags after DNS/TLS and doctor pass. No permanent GHCR token is needed.',
-                  'First dev deployment: Actions > Sync shared dev VPS > Run workflow > branch dev.',
-                  'First staging deployment: push/merge the installer-enabled release to main; CI must pass.',
-                  'First production deployment: Actions > Deploy production > Run workflow > accepted release_run_id.',
-                  'GitHub Secrets changes do not start a workflow by themselves.',
-                  'Keep packages private and grant this repository Actions access to its GHCR packages.',
-                  'Transfer the private key securely, then remove its handoff copy after testing Actions SSH access.',
-                  'SMS/payment remain disabled until separately configured and enabled in the Dashboard.',
-                  'Production product media defaults to disabled. Use setup-storage and a compatible application release to enable Arvan.',
-                  'Provider backup/PITR and off-site encrypted backup/key custody still require operational acceptance.'])
+    lines += ['', 'Repository Variables for this host:']
+    if testing:
+        lines.append(f'VPS_PORT = {config["sshPort"]}')
+    if 'dev' in environments:
+        lines.append('VPS_DEV_CD_ENABLED: owner decision after Dev readiness')
+    if 'staging' in environments or 'production-sim' in environments:
+        lines += [f'RELEASE_APPROVER = {config["approver"]}', 'VPS_CD_ENABLED: owner decision after Staging readiness']
+    if production:
+        lines += [f'PRODUCTION_VPS_PORT = {config["sshPort"]}',
+                  'PRODUCTION_CD_ENABLED and PRODUCTION_APPROVAL_DEPLOY_ENABLED: owner decision after cutover verification',
+                  f'Environment production Variable PRODUCTION_OWNER_ID: use the verified numeric ID for {config["approver"]}.',
+                  'Verify restricted SSH and retire legacy Actions access before enabling Production CD.']
+    if production and testing:
+        lines += ['Legacy mixed host: move Testing off this host before enabling Production CD.']
+    lines += ['', 'This report does not change GitHub settings. Keep the other host’s values and existing CD flags.',
+              'Enable a new CD path only after DNS/TLS, doctor, SSH and owner review.']
     report = '\n'.join(lines) + '\n'
     atomic_write(directory / 'GITHUB-SETUP.txt', report)
     print(report)
@@ -1114,7 +1160,8 @@ def install(config, selected=None, *, communications_profile=None):
         if selected and environment != selected:
             continue
         owner = provision_user(spec['user'])
-        ssh_identity(spec['user'], owner)
+        if environment != 'production':
+            ssh_identity(spec['user'], owner)
         root = Path(spec['home']) / 'mushroom' / environment
         first_run = None
         if not (root / 'bootstrap/first-run.json').exists() and not (root / 'bootstrap/complete').exists():
@@ -1140,6 +1187,8 @@ def install(config, selected=None, *, communications_profile=None):
                 prepare_communications(config, environment, root=root, owner=owner, profile=profile)
                 communications.receipt(sys.modules[__name__], environment, phase='configured', configured=True, verified=False)
         configure_backups(config, environment)
+    if set(config['environments']) == {'production'}:
+        install_production_command()
     # The current SSH port must already be listening; never edit sshd or close the current SSH session.
     firewall(config)
     github_handoff(config)
@@ -1453,6 +1502,8 @@ def panel_install(config, environment=None):
 def add_environment(config, environment):
     require(environment in ('dev', 'staging', 'production'), 'Select dev, staging, or production.')
     if environment not in config['environments']:
+        require(not config['environments'] or (environment == 'production') == ('production' in config['environments']),
+                'Install Production and Testing on separate VPSes.')
         spec = environment_configuration(config['domain'], environment)
         candidate = {**config, 'environments': {**config['environments'], environment: spec}}
         check_unique_domains(candidate)
@@ -2505,10 +2556,9 @@ def main():
     if args.command == 'audit-env':
         audit_environment(args.repository, args.current)
         return
-    require(sys.platform == 'linux' and os.geteuid() == 0, 'Run this manager as root on Ubuntu 24.04 (sudo).')
+    require(sys.platform == 'linux' and os.geteuid() == 0, 'Run this manager as root on Ubuntu (sudo).')
     require(os.uname().machine == 'x86_64', 'Current GitHub release images require an x86_64/amd64 host.')
-    require('VERSION_ID="24.04"' in Path('/etc/os-release').read_text() and 'ID=ubuntu' in Path('/etc/os-release').read_text(),
-            'Only Ubuntu 24.04 is supported.')
+    ubuntu_suite()
     state_file = STATE / 'installation.json'
     if args.command == 'panel' or (args.command is None and state_file.is_file()):
         require(state_file.is_file(), 'Run install first.')

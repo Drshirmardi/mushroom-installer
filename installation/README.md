@@ -1,6 +1,6 @@
 # نصب و مدیریت سرور Mushroom
 
-نصاب مستقل برای **Ubuntu Server 24.04 LTS روی x86_64/amd64**، محیط توسعهٔ مشترک و production واقعی است. به clone ریپوی خصوصی، Node روی host یا توکن دائمی GitHub نیاز ندارد. نصب، سرور را آماده می‌کند؛ اولین اجرای پروژه از GitHub Actions انجام می‌شود. ساخت بسته را بعد از merge شدن همین تغییرات انجام دهید تا نصاب و workflowهای مخزن قرارداد یکسان داشته باشند. ARM در این نسخه پشتیبانی نمی‌شود، چون pipeline فعلی ایمیج‌ها را روی runner استاندارد amd64 می‌سازد.
+نصاب مستقل برای **Ubuntu Server 24.04 LTS (Noble) و 26.04 LTS (Resolute) روی x86_64/amd64**، محیط توسعهٔ مشترک و production واقعی است. به clone ریپوی خصوصی، Node روی host یا توکن دائمی GitHub نیاز ندارد. نصب، سرور را آماده می‌کند؛ اولین اجرای پروژه از GitHub Actions انجام می‌شود. نصب تازهٔ Docker از مخزن رسمی با نام انتشار همان میزبان انجام می‌شود. نصاب Engine موجود را طبق مسیر سازگاری Compose حفظ می‌کند. ARM در این نسخه پشتیبانی نمی‌شود، چون pipeline فعلی ایمیج‌ها را روی runner استاندارد amd64 می‌سازد.
 
 ## دریافت و به‌روزرسانی عمومی
 
@@ -29,6 +29,13 @@ cd mushroom-installer
 sudo bash installation/install.sh
 ```
 
+برای آزمون نسخهٔ PR، بستهٔ `installer-candidate` را از اجرای **Installer checks** دریافت و استخراج کنید. فایل `install.sh` همراه بسته همان bootstrap انتشار است و checksum را قبل از نصب بررسی می‌کند:
+
+```bash
+sudo bash ./install.sh --archive ./mushroom-installer.tar.gz --no-run
+sudo mushroom
+```
+
 در Termius و سایر کلاینت‌های SSH از encoding برابر **UTF-8** استفاده کنید. نسخهٔ فعلی ورودی ناخوانا را
 بدون نمایش مقدارش رد می‌کند و همان سؤال را دوباره می‌پرسد؛ رمزها نیز همین کنترل را دارند و بایت خراب
 به کاراکتر جایگزین تبدیل نمی‌شود. مقدار را دوباره تایپ کنید. در صورت قطع ورودی، اتصال SSH را باز کرده
@@ -51,7 +58,7 @@ bash /root/mushroom-installer/installation/install.sh
 فقط فایل تازهٔ `installation/manager.py` را روی فایل هم‌نام داخل بستهٔ سرور جایگزین و همان launcher را
 دوباره اجرا کنید. مرحلهٔ پکیج‌ها در وضعیت ذخیره شده و تکرار نمی‌شود؛ شبکه‌ها یا سکرت‌ها را حذف نکنید.
 
-پروفایل production یک staging مستقل هم آماده می‌کند. در production پیش‌فرض PostgreSQL خارجی نسخهٔ ۱۶ یا بالاتر با TLS است. می‌توان PostgreSQL خصوصی Docker روی همان VPS را هم انتخاب کرد. برای dev/staging دیتابیس Docker اختصاصی ساخته می‌شود. زیرساخت‌ها و دسترسی‌های production جدا هستند؛ روی یک host، اعضای گروه Docker همچنان اختیار گستردهٔ همان host دارند. برای جداسازی امنیتی کامل، سرورهای مستقل انتخاب کنید.
+برای VPS انتشار، **Production** فقط محیط production را آماده می‌کند. برای VPS آزمایش، **Testing** محیط‌های dev و staging را با دیتابیس‌ها و تنظیمات مستقل آماده می‌کند. گزینه‌های **Dev** و **Staging** هر محیط را جدا نصب می‌کنند. با گزینهٔ افزودن محیط در پنل می‌توانید محیط آزمایشی دوم را روی همان VPS تکمیل کنید. نصب‌های ترکیبی موجود قابل ادامه‌اند و افزودن محیط میان دو نقش روی VPS موجود رد می‌شود. در Production پیش‌فرض PostgreSQL خارجی نسخهٔ ۱۶ یا بالاتر با TLS است. PostgreSQL خصوصی Docker روی همان VPS نیز قابل انتخاب است.
 
 ## سؤال‌ها و خروجی‌ها
 
@@ -121,14 +128,14 @@ sudo mushroom setup-chat --environment dev --communications-env /secure/path/com
 
 ## اتصال دستی GitHub
 
-بعد از آماده‌شدن DNS/TLS:
+بعد از آماده‌شدن DNS/TLS روی همان VPS:
 
 ```bash
 sudo mushroom doctor
 sudo mushroom github
 ```
 
-گزارش نام و محل مقدارها در `/etc/mushroom/github/GITHUB-SETUP.txt` است. **کلید خصوصی به‌صورت خودکار چاپ نمی‌شود.** آن را از فایل محافظت‌شدهٔ اعلام‌شده با کانال امن بردارید و فقط در GitHub Secret مربوط قرار دهید. کلید عمومی با محدودیت‌های SSH در حساب استقرار نصب شده است؛ کلید `known_hosts` مستقیماً از host key همان سرور تهیه می‌شود. fingerprint را هنگام تحویل با هویت سرور تطبیق دهید.
+گزارش `/etc/mushroom/github/GITHUB-SETUP.txt` فقط تنظیمات محیط‌های همین VPS را نشان می‌دهد. خود نصاب در GitHub چیزی نمی‌نویسد. کلید خصوصی چاپ نمی‌شود و کلید میزبان از همان سرور تهیه می‌شود. fingerprint را قبل از ثبت در GitHub از کانال معتبر تطبیق دهید.
 
 Repository Secrets برای dev/staging:
 
@@ -137,22 +144,16 @@ Repository Secrets برای dev/staging:
 - `VPS_SSH_PRIVATE_KEY`
 - `VPS_KNOWN_HOSTS`
 
-Repository Secrets مستقل production:
+Secrets محیط محافظت‌شدهٔ `production` در GitHub:
 
 - `PRODUCTION_VPS_HOST`
 - `PRODUCTION_VPS_USER`
 - `PRODUCTION_VPS_SSH_PRIVATE_KEY`
 - `PRODUCTION_VPS_KNOWN_HOSTS`
 
-Repository Variables:
+پورت SSH در Repository Variables با `VPS_PORT` برای Testing و `PRODUCTION_VPS_PORT` برای Production ثبت می‌شود. `RELEASE_APPROVER` مربوط به Staging است. برای Production، متغیر `PRODUCTION_OWNER_ID` را با شناسهٔ عددی تأییدشدهٔ مالک در Environment `production` تنظیم کنید. مالک پس از آزمون دسترسی و سلامت مقصد تصمیم می‌گیرد `VPS_DEV_CD_ENABLED`، `VPS_CD_ENABLED` یا `PRODUCTION_CD_ENABLED` و `PRODUCTION_APPROVAL_DEPLOY_ENABLED` برای همان مسیر فعال شوند. مقدارهای VPS دیگر را حفظ کنید.
 
-- `VPS_PORT` و `PRODUCTION_VPS_PORT`: پورت SSH.
-- `VPS_DEV_CD_ENABLED`: فعال‌سازی dev.
-- `VPS_CD_ENABLED`: فعال‌سازی staging.
-- `PRODUCTION_CD_ENABLED`: فعال‌سازی production.
-- `PRODUCTION_AUTO_DEPLOY`: پیش‌فرض `false`؛ با انتخاب صریح انتشار خودکار در نصب، `true` می‌شود.
-- `RELEASE_APPROVER`: username GitHub مالک انتشار.
-- `GHCR_ATTESTATIONS_ENABLED=false`: پیش‌فرض؛ فقط با پشتیبانی حساب فعال شود.
+نصب Production مستقل از همان `deploy/vps/install-production-command.sh` مخزن اصلی استفاده می‌کند. کاربر CI، `mushroom-prod-ci`، با کلید اختصاصی فقط فرمان اجباری استقرار را دارد. `mushroom-prod` کاربر runtime برای عملیات محلی باقی می‌ماند. ارتقای ابزار کلیدها و دسترسی موجود را جابه‌جا نمی‌کند. اگر قبلاً فرمان محدود با کلید اپراتور نصب شده، نصاب آن را حفظ می‌کند. بعد از نصب، ممنوعیت Shell، SCP و دسترسی Docker را روی حساب CI بررسی کنید و پیش از فعال‌سازی Production، کلیدهای قدیمی Actions را از حساب runtime بازنشسته کنید. روی میزبان ترکیبی قدیمی، اول محیط Testing را جدا کنید. نصب کلید اختیاری Production Preflight مرحلهٔ مستقل قرارداد مخزن اصلی است.
 
 پرچم‌ها را بعد از موفقیت `doctor` فعال کنید. GitHub Actions برای checkout ریپوی خصوصی و pull ایمیج‌های خصوصی از `GITHUB_TOKEN` کوتاه‌عمر با permission لازم استفاده می‌کند؛ PAT دائمی روی VPS قرار نمی‌گیرد. packageهای GHCR خصوصی و قابل دسترسی از Actions همین repository باشند. مقدارهای برنامه مانند JWT، رمز دیتابیس و کلیدهای پیامک/پرداخت روی سرور باقی می‌مانند. دسترسی نوشتن به branch/workflow و مقدار `RELEASE_APPROVER` را فقط به افراد مجاز بدهید.
 

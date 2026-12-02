@@ -5,14 +5,10 @@ if [[ $(id -u) -ne 0 ]]; then
   exit 1
 fi
 . /etc/os-release
-[[ $ID == ubuntu && $VERSION_ID == 24.04 ]] || {
-  printf 'Supported host: Ubuntu Server 24.04 LTS. No changes made.\n' >&2
-  exit 1
-}
-[[ $(uname -m) == x86_64 ]] || {
-  printf 'Current release images require an x86_64/amd64 server. No changes made.\n' >&2
-  exit 1
-}
+case "${ID:-}:${VERSION_ID:-}:${VERSION_CODENAME:-}:$(uname -m)" in
+  ubuntu:24.04:noble:x86_64|ubuntu:26.04:resolute:x86_64) ;;
+  *) printf 'Supported hosts: Ubuntu Server 24.04 and 26.04 LTS on amd64. No changes made.\n' >&2; exit 1 ;;
+esac
 if ! command -v python3 >/dev/null; then
   apt-get update
   apt-get install -y --no-install-recommends python3

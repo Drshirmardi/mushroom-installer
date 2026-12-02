@@ -40,7 +40,7 @@ chmod 755 "$scratch/bin/curl"
 export PATH="$scratch/bin:$PATH"
 bash "$repo/install.sh" --version v1.0.1 --no-run
 [[ $(mushroom --version) == v1.0.1 ]]
-bash "$repo/install.sh" --version v1.0.1 --no-run
+bash "$repo/install.sh" --archive "$TEST_ASSETS/mushroom-installer.tar.gz" --version v1.0.1 --no-run
 [[ $(cat /etc/mushroom/ga4_api_secret) == synthetic-secret ]]
 [[ $(stat -c %a /etc/mushroom/ga4_api_secret) == 600 ]]
 [[ $(cat /etc/mushroom/installation.json) == '{"version":1}' ]]
@@ -49,5 +49,6 @@ if [[ ${BOOTSTRAP_LEGACY:-0} == 1 ]]; then
 fi
 printf 'corrupt' >>"$TEST_ASSETS/mushroom-installer.tar.gz"
 if bash "$repo/install.sh" --version v1.0.1 --no-run; then exit 1; fi
+if bash "$repo/install.sh" --archive "$TEST_ASSETS/mushroom-installer.tar.gz" --no-run; then exit 1; fi
 [[ $(mushroom --version) == v1.0.1 ]]
 echo 'Fresh/legacy bootstrap, repeat, preservation and corrupt-download rejection: PASS'

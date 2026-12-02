@@ -27,9 +27,41 @@ jobs:
           bash -n install.sh
       - name: Disposable fresh and legacy bootstrap rehearsal
         run: |
-          for legacy in 0 1; do
-            docker run --rm -e BOOTSTRAP_LEGACY="$legacy" -v "$PWD:/repo:ro" -w /repo ubuntu:24.04 \
-              bash -c 'apt-get update -qq && apt-get install -y -qq --no-install-recommends python3 >/dev/null && bash scripts/test-bootstrap.sh'
+          for ubuntu in 24.04 26.04; do
+            for legacy in 0 1; do
+              docker run --rm -e BOOTSTRAP_LEGACY="$legacy" -v "$PWD:/repo:ro" -w /repo "ubuntu:$ubuntu" \
+                bash -c 'apt-get update -qq && apt-get install -y -qq --no-install-recommends python3 >/dev/null && bash scripts/test-bootstrap.sh'
+            done
           done
       - name: Real PostgreSQL encrypted backup and restore
         run: node scripts/test-installation-restore.mjs
+      - name: Package PR installer candidate
+        if: github.event_name == 'pull_request'
+        run: |
+          python3 -B installation/build.py --version "v0.0.${GITHUB_RUN_ID}" --source-sha "$GITHUB_SHA"
+          cp install.sh installation/dist/install.sh
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request'
+        with:
+          name: installer-candidate
+          path: |
+            installation/dist/install.sh
+            installation/dist/mushroom-installer.tar.gz
+            installation/dist/mushroom-installer.tar.gz.sha256
+          if-no-files-found: error
+
+  platform:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        ubuntu: ['24.04', '26.04']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify native packages and commands in a disposable Ubuntu container
+        env:
+          UBUNTU_IMAGE: ubuntu:${{ matrix.ubuntu }}
+        run: docker run --rm -v "$PWD:/repo:ro" -w /repo "$UBUNTU_IMAGE" bash scripts/test-platform.sh
