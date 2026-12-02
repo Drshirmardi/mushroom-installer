@@ -36,6 +36,8 @@ sudo bash ./install.sh --archive ./mushroom-installer.tar.gz --no-run
 sudo mushroom
 ```
 
+اگر پنل در زمان rehearsal پیشنهاد نصب نسخهٔ عمومی را نمایش داد، همان نسخهٔ آزمایشی را برای ادامهٔ آزمون نگه دارید.
+
 در Termius و سایر کلاینت‌های SSH از encoding برابر **UTF-8** استفاده کنید. نسخهٔ فعلی ورودی ناخوانا را
 بدون نمایش مقدارش رد می‌کند و همان سؤال را دوباره می‌پرسد؛ رمزها نیز همین کنترل را دارند و بایت خراب
 به کاراکتر جایگزین تبدیل نمی‌شود. مقدار را دوباره تایپ کنید. در صورت قطع ورودی، اتصال SSH را باز کرده
@@ -161,10 +163,10 @@ Secrets محیط محافظت‌شدهٔ `production` در GitHub:
 
 1. dev: در Actions، `Sync shared dev VPS` را روی branch `dev` اجرا کنید؛ pushهای بعدی همان branch sync می‌شوند.
 2. staging: merge/push روی `main`، سپس CI موفق و `Release and stage`؛ چهار ایمیج ساخته و بررسی می‌شوند و manifest ثبت می‌شود.
-3. production: در حالت پیش‌فرض، `Deploy production` را اجرا و `release_run_id` همان اجرای موفق staging را وارد کنید. فقط `RELEASE_APPROVER` می‌تواند دستی منتشر کند. در صورت انتخاب صریح حالت automatic و تنظیم متغیر مربوط، هر staging موفق روی main خودکار همان digestها را به production می‌فرستد؛ staging ناموفق یا خارج از مخزن/branch مجاز منتشر نمی‌شود.
+3. production: پس از فعال‌سازی مسیر توسط مالک و موفقیت `Release and stage`، Workflow `Deploy production` نسخهٔ پذیرفته‌شدهٔ Staging را آماده می‌کند. مالک مجاز همان نسخه را در Environment `production` تأیید می‌کند. Workflow پس از بررسی مجدد Staging از همان digestها استفاده می‌کند.
 4. پس از استقرار: `sudo mushroom verify` سلامت بیرونی HTTPS را بررسی می‌کند. آزمون واقعی ورود، providerها و پذیرش محصول همچنان جداست.
 
-ثبت Secret به‌تنهایی workflow را اجرا نمی‌کند. انتشار production به‌صورت پیش‌فرض تأیید دستی دارد و حالت خودکار باید هنگام نصب و در GitHub صریحاً فعال شود. rollback از workflow `Production rollback` برای production و `Application rollback` برای rehearsal انجام می‌شود؛ فقط برنامه به ایمیج قبلی برمی‌گردد و دیتابیس reset نمی‌شود. در این توپولوژی تک‌میزبان، zero-downtime تضمین نشده است.
+ثبت Secret به‌تنهایی workflow را اجرا نمی‌کند. Production برای هر انتشار و برای `Production rollback` به تأیید مالک در Environment محافظت‌شده نیاز دارد. `Application rollback` برای rehearsal است. Rollback سازگار فقط نسخهٔ برنامه را برمی‌گرداند و دیتابیس جاری را حفظ می‌کند.
 
 زنجیرهٔ خودکار `CI → Release and stage → Deploy production` از رویداد رسمی
 [`workflow_run`](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run)
