@@ -1,6 +1,6 @@
 {
   "upstreamRepository": "Drshirmardi/mushroom",
-  "upstreamCommit": "e4cd9a4a1ac7c721ff1291f09092bef8e469db2a",
+  "upstreamCommit": "8427283c3ca0eb30d92631d874e42d41cf45a9cd",
   "files": {
     "deploy/vps/dev-env.example": "f0941f97cb0c44df304790be9869eb61017d746bb2a22a0243580a2349e90103",
     "deploy/vps/env.example": "3d6c2e5f502bffd6ae8d1d1d9e4022f978281fbab661c5ad7ccf1840c6a63dfe",
@@ -15,10 +15,10 @@
     "deploy/mirotalk/compose.yaml": "716ba791bd83ad2913c92b2dabf02d0793608d7bde0db7c3819744071058e2ca",
     "deploy/mirotalk/env.example": "b853a5a9bb2d4bc4f9c06cbc3463d9e763183fafa8fac89745ec08847002d6ad",
     "deploy/vps/install-production-command.sh": "7c9e822a14844fd48ae80c90a89cc32db3f1f70e48aabed264796e0a4af5a122",
-    "deploy/vps/production-command.py": "ac7597704c8f98bb8b9fa66d646c496960f7fbaa626a6633fda7223c6b6148c0",
+    "deploy/vps/production-command.py": "b1596de1a3ec56e586781f50d8735253104cd1724b60f8fdd5adcd7e2238103d",
     "deploy/vps/production-ssh-entry.sh": "73fc9dd6aef7a10e9def4c1b0631fac35e19f77e487d896ef177a5eefc93cad0",
     "deploy/vps/prepare-production-release-backup.sh": "7f8ca312f89e55e9de5d2374477b1d5e1b1ea19e9bc135641015df92c2cbf83c",
-    "deploy/vps/deploy-release.sh": "88ffa3fcdf4a95333ccfb73fce193d26cc6bacedf5681e22e270460f48a97097",
+    "deploy/vps/deploy-release.sh": "de3cb5908c63ab37e6e7a3e098038d109c8606baa2f6272e09eae636ef4ed3a9",
     "compose.production.example.yaml": "34a8ecc9be993e32e23c66f16f5bac9034f036a91883002d791207f78a1e72fd",
     "scripts/release-database.mjs": "a9010f2d55290acb3ac4652a53951d306b598fe3600433e911ee1ae7de276c56"
   }
