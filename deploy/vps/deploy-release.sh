@@ -258,12 +258,9 @@ if [[ $broker == true ]]; then
   mkdir -- "$approved_requests/${MUSHROOM_APPROVED_RUN_ID:?}" || die 'Production run has already been used'
 fi
 github_api() {
-  if [[ $broker == true ]]; then
-    printf 'Authorization: Bearer %s\n' "$registry_token" |
-      curl --disable --fail --silent --show-error --max-time 15 --header @- "$1"
-  else
-    curl --fail --silent --show-error --max-time 15 "$1"
-  fi
+  [[ -n $registry_token ]] || die 'ephemeral GitHub token was not supplied'
+  printf 'Authorization: Bearer %s\n' "$registry_token" |
+    curl --disable --fail --silent --show-error --max-time 15 --header @- "$1"
 }
 verify_approved_request_is_current() {
   local api="https://api.github.com/repos/$MUSHROOM_GITHUB_REPOSITORY"
