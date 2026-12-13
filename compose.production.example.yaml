@@ -48,6 +48,7 @@ services:
       PAYMENT_CREDENTIAL_ENCRYPTION_KEY_FILE: /run/secrets/payment_credential_encryption_key
       PAYMENT_CREDENTIAL_ENCRYPTION_KEY_VERSION: "${PAYMENT_CREDENTIAL_ENCRYPTION_KEY_VERSION:?set the key version}"
       PAYMENT_CREDENTIAL_DECRYPTION_KEYS_FILE: /run/secrets/payment_credential_decryption_keys
+      PUBLIC_APP_URL: "${PUBLIC_APP_URL:?set the public app URL}"
       PUBLIC_API_URL: "${PUBLIC_API_URL:?set the public API URL}"
       APP_ORIGINS: "${APP_ORIGINS:?set public origins}"
       TRUSTED_PROXIES: "${TRUSTED_PROXIES:?set the reverse proxy IP/CIDR}"
@@ -97,6 +98,7 @@ services:
       PUBLIC_ANALYTICS_DEBUG: "${PUBLIC_ANALYTICS_DEBUG:-false}"
       PUBLIC_API_URL: "${PUBLIC_API_URL:?set the public API URL}"
       PUBLIC_WEB_URL: "${PUBLIC_WEB_URL:?set the public web URL}"
+      PUBLIC_APP_URL: "${PUBLIC_APP_URL:?set the public app URL}"
     ports: ["${APP_PORT:?set an isolated app binding}:3001"]
     restart: unless-stopped
     healthcheck:

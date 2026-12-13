@@ -1,10 +1,9 @@
 {
   "upstreamRepository": "Drshirmardi/mushroom",
-  "upstreamCommit": "f6a40ca24fe7509b3a4c48c23cdeaf29d14d2562",
+  "upstreamCommit": "357601e639e007522bdacf0d9a14532beee528a4",
   "files": {
     "deploy/vps/dev-env.example": "3fe122f4f31daf1b68133cde9c4608a4235f1ec0f2cef3a4d5ea2135b0304053",
     "deploy/vps/env.example": "3d6c2e5f502bffd6ae8d1d1d9e4022f978281fbab661c5ad7ccf1840c6a63dfe",
-    "deploy/vps/production-env.example": "12a7be4350692f35b72aea5ad6dc0296c4ff3f4614799fe060a0ae194799815e",
     "deploy/vps/analytics.dev.env.example": "69a46c6353cae3f21a5cd418698d84e5688a64485e1be33b3fd4e8463ce638b0",
     "config/ANALYTICS.md": "c757d972e2c0efccad8c1deb378ba345934e7b7a671b5c05e069d45a1161d343",
     "config/ANALYTICS-ACCEPTANCE.md": "b77fee1f4bc23bb799c74560d0662052ba997e3acc1adf82fb8597a942f50eef",
@@ -19,7 +18,8 @@
     "deploy/vps/production-ssh-entry.sh": "73fc9dd6aef7a10e9def4c1b0631fac35e19f77e487d896ef177a5eefc93cad0",
     "deploy/vps/prepare-production-release-backup.sh": "7f8ca312f89e55e9de5d2374477b1d5e1b1ea19e9bc135641015df92c2cbf83c",
     "deploy/vps/deploy-release.sh": "84bd62f78bcdd4c0c0b712fdcc097fce4a35e5174b9f238d9a5ea4548b01a580",
-    "compose.production.example.yaml": "211444b8980ca6e78c46e377e384cbd71c1c56a711f520791ef4c449b92e6cd6",
-    "scripts/release-database.mjs": "a9010f2d55290acb3ac4652a53951d306b598fe3600433e911ee1ae7de276c56"
+    "scripts/release-database.mjs": "a9010f2d55290acb3ac4652a53951d306b598fe3600433e911ee1ae7de276c56",
+    "deploy/vps/production-env.example": "e359334afb25bb962b05ae250762557e4df19b9bcb3aadb2d6a6220025dd4c1f",
+    "compose.production.example.yaml": "cd62d44d1c887666c17692c5e8e5d03c2841b57834ebef2f859e65f1ebb0b80a"
   }
 }
