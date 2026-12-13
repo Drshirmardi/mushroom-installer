@@ -146,14 +146,14 @@ Repository Secrets برای dev/staging:
 - `VPS_SSH_PRIVATE_KEY`
 - `VPS_KNOWN_HOSTS`
 
-Secrets محیط محافظت‌شدهٔ `production` در GitHub:
+Secrets محیط `production` در GitHub:
 
 - `PRODUCTION_VPS_HOST`
 - `PRODUCTION_VPS_USER`
 - `PRODUCTION_VPS_SSH_PRIVATE_KEY`
 - `PRODUCTION_VPS_KNOWN_HOSTS`
 
-پورت SSH در Repository Variables با `VPS_PORT` برای Testing و `PRODUCTION_VPS_PORT` برای Production ثبت می‌شود. `RELEASE_APPROVER` مربوط به Staging است. برای Production، متغیر `PRODUCTION_OWNER_ID` را با شناسهٔ عددی تأییدشدهٔ مالک در Environment `production` تنظیم کنید. مالک پس از آزمون دسترسی و سلامت مقصد تصمیم می‌گیرد `VPS_DEV_CD_ENABLED`، `VPS_CD_ENABLED` یا `PRODUCTION_CD_ENABLED` و `PRODUCTION_APPROVAL_DEPLOY_ENABLED` برای همان مسیر فعال شوند. مقدارهای VPS دیگر را حفظ کنید.
+پورت SSH در Repository Variables با `VPS_PORT` برای Testing و `PRODUCTION_VPS_PORT` برای Production ثبت می‌شود. `RELEASE_APPROVER` مربوط به مسیر آزمایشی است. در Environment `production` فقط شاخهٔ `main` را صریحاً انتخاب کنید و قوانین تأیید استقرار را بردارید. پس از آزمون دسترسی و سلامت مقصد، `VPS_DEV_CD_ENABLED`، `VPS_CD_ENABLED` یا `PRODUCTION_CD_ENABLED` را برای همان مسیر فعال کنید. مقدارهای VPS دیگر را حفظ کنید.
 
 نصب Production مستقل از همان `deploy/vps/install-production-command.sh` مخزن اصلی استفاده می‌کند. کاربر CI، `mushroom-prod-ci`، با کلید اختصاصی فقط فرمان اجباری استقرار را دارد. `mushroom-prod` کاربر runtime برای عملیات محلی باقی می‌ماند. ارتقای ابزار کلیدها و دسترسی موجود را جابه‌جا نمی‌کند. اگر قبلاً فرمان محدود با کلید اپراتور نصب شده، نصاب آن را حفظ می‌کند. بعد از نصب، ممنوعیت Shell، SCP و دسترسی Docker را روی حساب CI بررسی کنید و پیش از فعال‌سازی Production، کلیدهای قدیمی Actions را از حساب runtime بازنشسته کنید. روی میزبان ترکیبی قدیمی، اول محیط Testing را جدا کنید. نصب کلید اختیاری Production Preflight مرحلهٔ مستقل قرارداد مخزن اصلی است.
 
@@ -163,7 +163,7 @@ Secrets محیط محافظت‌شدهٔ `production` در GitHub:
 
 1. dev: در Actions، `Sync shared dev VPS` را روی branch `dev` اجرا کنید؛ pushهای بعدی همان branch sync می‌شوند.
 2. staging: merge/push روی `main`، سپس CI موفق و `Release and stage`؛ چهار ایمیج ساخته و بررسی می‌شوند و manifest ثبت می‌شود.
-3. production: پس از فعال‌سازی مسیر توسط مالک و موفقیت `Release and stage`، Workflow `Deploy production` نسخهٔ پذیرفته‌شدهٔ Staging را آماده می‌کند. مالک مجاز همان نسخه را در Environment `production` تأیید می‌کند. Workflow پس از بررسی مجدد Staging از همان digestها استفاده می‌کند.
+3. production: پس از موفقیت CI و `Release and stage`، Workflow `Deploy production` سلامت Staging و digestهای آن را دوباره بررسی می‌کند. VPS از هر دو دیتابیس بکاپ می‌گیرد و سپس همان digestها را مستقر می‌کند. Rollback از Workflow جداگانه و به‌صورت دستی توسط مالک اجرا می‌شود.
 4. پس از استقرار: `sudo mushroom verify` سلامت بیرونی HTTPS را بررسی می‌کند. آزمون واقعی ورود، providerها و پذیرش محصول همچنان جداست.
 
 ثبت Secret به‌تنهایی workflow را اجرا نمی‌کند. Production برای هر انتشار و برای `Production rollback` به تأیید مالک در Environment محافظت‌شده نیاز دارد. `Application rollback` برای rehearsal است. Rollback سازگار فقط نسخهٔ برنامه را برمی‌گرداند و دیتابیس جاری را حفظ می‌کند.

@@ -1080,7 +1080,7 @@ def github_handoff(config):
     if testing:
         scopes.append(('VPS_', 'mushroom-deploy', 'Testing repository Secrets:'))
     if production:
-        scopes.append(('PRODUCTION_VPS_', PRODUCTION_CI_USER, 'Production Environment `production` Secrets (protected main, owner approval):'))
+        scopes.append(('PRODUCTION_VPS_', PRODUCTION_CI_USER, 'Production Environment `production` Secrets:'))
     for prefix, user, heading in scopes:
         lines += ['', heading]
         key = directory / user / 'id_ed25519'
@@ -1099,8 +1099,8 @@ def github_handoff(config):
         lines += [f'RELEASE_APPROVER = {config["approver"]}', 'VPS_CD_ENABLED: owner decision after Staging readiness']
     if production:
         lines += [f'PRODUCTION_VPS_PORT = {config["sshPort"]}',
-                  'PRODUCTION_CD_ENABLED and PRODUCTION_APPROVAL_DEPLOY_ENABLED: owner decision after cutover verification',
-                  f'Environment production Variable PRODUCTION_OWNER_ID: use the verified numeric ID for {config["approver"]}.',
+                  'PRODUCTION_CD_ENABLED: enable automatic deployment after cutover verification',
+                  'Environment production: select main explicitly and remove deployment approval rules.',
                   'Verify restricted SSH and retire legacy Actions access before enabling Production CD.']
     if production and testing:
         lines += ['Legacy mixed host: move Testing off this host before enabling Production CD.']

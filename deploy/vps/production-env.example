@@ -33,6 +33,10 @@ SADAD_RETURN_URL=https://api.example.com/v1/payments/providers/sadad/callback
 SADAD_RESULT_URL=https://app.example.com/store/order-success
 # Set exactly the redirect shape confirmed for this merchant: PDF_PURCHASE, PHP_VPG_PURCHASE or DOTNET_PURCHASE_INDEX.
 SADAD_REDIRECT_PROFILE=
+PAYMENT_GATEWAY_API_URL=
+# Public origin used to validate Gateway checkout links. The payment return links use PUBLIC_APP_URL instead.
+PAYMENT_GATEWAY_CHECKOUT_ORIGIN=
+PAYMENT_GATEWAY_REQUEST_TIMEOUT_MS=5000
 
 # Bind application ports to loopback; expose only the reverse proxy on 80/443.
 API_PORT=127.0.0.1:3003

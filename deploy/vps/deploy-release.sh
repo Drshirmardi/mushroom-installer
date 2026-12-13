@@ -255,15 +255,12 @@ registry_token=$(cat)
 if [[ $broker == true ]]; then
   approved_requests="$state_root/approved-requests"
   install -d -m 700 "$approved_requests"
-  mkdir -- "$approved_requests/${MUSHROOM_APPROVED_RUN_ID:?}" || die 'Production approval has already been used'
+  mkdir -- "$approved_requests/${MUSHROOM_APPROVED_RUN_ID:?}" || die 'Production run has already been used'
 fi
 github_api() {
-  if [[ $broker == true ]]; then
-    printf 'Authorization: Bearer %s\n' "$registry_token" |
-      curl --disable --fail --silent --show-error --max-time 15 --header @- "$1"
-  else
-    curl --fail --silent --show-error --max-time 15 "$1"
-  fi
+  [[ -n $registry_token ]] || die 'ephemeral GitHub token was not supplied'
+  printf 'Authorization: Bearer %s\n' "$registry_token" |
+    curl --disable --fail --silent --show-error --max-time 15 --header @- "$1"
 }
 verify_approved_request_is_current() {
   local api="https://api.github.com/repos/$MUSHROOM_GITHUB_REPOSITORY"
@@ -613,6 +610,10 @@ if [[ -n ${MUSHROOM_GITHUB_REPOSITORY:-} ]]; then
   if [[ $environment == production ]]; then
     verify_staging_is_current
   fi
+fi
+if [[ $broker == true && -n $current_release &&
+      $(jq -er '.sourceSha' "$current_release/release-manifest.json") == "$source_sha" ]]; then
+  die "Production already recorded a deployment of $source_sha"
 fi
 release_dir="$releases_root/${source_sha}-${release_run_id}"
 if [[ -e $release_dir ]]; then

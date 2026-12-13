@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""Accept only a GitHub-approved deployment or application rollback."""
+"""Accept only a verified release or an owner-dispatched application rollback."""
 import hashlib
 import json
 import os
@@ -40,23 +40,19 @@ def validate_request(request, get):
     run_id = request['runId']
     run = get(f'/actions/runs/{run_id}')
     head = get('/git/ref/heads/main')['object']['sha']
-    require(get('/branches/main')['protected'] is True, 'Production main branch is not protected')
     require(run['head_repository']['full_name'].lower() == REPO.lower() and
             run['head_branch'] == 'main' and run['head_sha'] == head and
             run['run_attempt'] == 1 and run['status'] == 'in_progress',
             'Production request is stale or no longer active')
-    reviews = get(f'/actions/runs/{run_id}/approvals')
-    require(any(review['state'] == 'approved' and review['user']['id'] == OWNER and
-                any(env['name'] == 'production' for env in review['environments']) for review in reviews),
-            'Production owner approval missing')
-
     if action == 'deploy':
         require(run['path'] == '.github/workflows/production.yml' and run['event'] == 'workflow_run',
                 'Unexpected Production workflow')
         manifest = json.loads(request['manifest'])
         release_id = manifest['releaseRunId']
+        ci_id = manifest['ciRunId']
         attempt = request['releaseAttempt']
         require(matches(release_id, r'[1-9][0-9]*') and manifest['sourceSha'] == head, 'Invalid release identity')
+        require(matches(ci_id, r'[1-9][0-9]*'), 'Invalid source CI run')
         require(set(manifest['images']) == {'api', 'web', 'app', 'dashboard'} and all(
             matches(ref, rf'ghcr\.io/drshirmardi/mushroom-{service}@sha256:[0-9a-f]{{64}}')
             for service, ref in manifest['images'].items()), 'Unexpected release image repositories')
@@ -72,6 +68,11 @@ def validate_request(request, get):
         staging_jobs = get(f'/actions/runs/{release_id}/attempts/{attempt}/jobs?per_page=100')['jobs']
         require(sum(job['name'] == 'deploy-staging' and job['conclusion'] == 'success' for job in staging_jobs) == 1,
                 'Successful Staging deployment missing')
+        ci = get(f'/actions/runs/{ci_id}')
+        require(ci['path'] == '.github/workflows/ci.yml' and ci['event'] == 'push' and
+                ci['head_repository']['full_name'].lower() == REPO.lower() and ci['head_branch'] == 'main' and
+                ci['head_sha'] == head and ci['status'] == 'completed' and ci['conclusion'] == 'success',
+                'Successful main CI run missing')
     else:
         require(run['path'] == '.github/workflows/production-rollback.yml' and run['event'] == 'workflow_dispatch' and
                 run['actor']['id'] == OWNER and matches(request['expectedCurrent'], r'[0-9a-f]{40}'),
@@ -79,7 +80,7 @@ def validate_request(request, get):
         job_name = f"Rollback {request['expectedCurrent']}"
     jobs = get(f'/actions/runs/{run_id}/jobs?per_page=100')['jobs']
     require(any(job['name'] == job_name and job['status'] == 'in_progress' for job in jobs),
-            'This exact request is not the running approved job')
+            'This exact request is not the running Production job')
     return head
 
 

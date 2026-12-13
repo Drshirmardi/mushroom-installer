@@ -438,8 +438,10 @@ class InstallationTests(unittest.TestCase):
     def test_handoff_only_reports_credentials_and_ports_for_this_host(self):
         host_key = 'ssh-ed25519 AAAA fixture\n'
         for environments, present, absent in (
-            (['production'], ('PRODUCTION_VPS_PORT = 2222', 'PRODUCTION_VPS_USER = mushroom-prod-ci', 'PRODUCTION_OWNER_ID'),
-             ('\nVPS_PORT', '\nVPS_HOST', 'VPS_DEV_CD_ENABLED', '\nVPS_CD_ENABLED', 'RELEASE_APPROVER')),
+            (['production'], ('PRODUCTION_VPS_PORT = 2222', 'PRODUCTION_VPS_USER = mushroom-prod-ci', 'PRODUCTION_CD_ENABLED:',
+                              'select main explicitly and remove deployment approval rules'),
+             ('\nVPS_PORT', '\nVPS_HOST', 'VPS_DEV_CD_ENABLED', '\nVPS_CD_ENABLED', 'RELEASE_APPROVER',
+              'PRODUCTION_OWNER_ID', 'PRODUCTION_APPROVAL_DEPLOY_ENABLED')),
             (['dev', 'staging'], ('\nVPS_PORT = 2222', 'VPS_DEV_CD_ENABLED:', '\nVPS_CD_ENABLED:', 'RELEASE_APPROVER'),
              ('PRODUCTION_', 'mushroom-prod-ci')),
             (['dev'], ('VPS_DEV_CD_ENABLED:',), ('\nVPS_CD_ENABLED', 'RELEASE_APPROVER', 'PRODUCTION_')),
